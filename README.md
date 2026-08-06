@@ -1,18 +1,18 @@
-﻿# LibreHardwareMonitor
-[![GitHub license](https://img.shields.io/github/license/LibreHardwareMonitor/LibreHardwareMonitor?label=License)](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/master/LICENSE)
+# LibreHardwareMonitor
 
-[![NuGet](https://img.shields.io/nuget/v/LibreHardwareMonitorLib?label=NuGet&logo=nuget&logoColor=white)](https://www.nuget.org/packages/LibreHardwareMonitorLib/)
-[![NuGet (Prerelases)](https://img.shields.io/nuget/vpre/LibreHardwareMonitorLib?label=NuGet-Prerelease&logo=nuget&logoColor=white)](https://www.nuget.org/packages/LibreHardwareMonitorLib/)
-[![Downloads](https://img.shields.io/nuget/dt/LibreHardwareMonitorLib?label=Downloads&logo=nuget&logoColor=white)](https://www.nuget.org/packages/LibreHardwareMonitorLib/)
+> [!NOTE]
+> This is a modified fork of the original [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) library maintained for the [Lenovo Legion Toolkit](https://github.com/LenovoLegionToolkit-Team/LenovoLegionToolkit) project.
+
+[![GitHub license](https://img.shields.io/github/license/LenovoLegionToolkit-Team/LibreHardwareMonitor)](https://github.com/LenovoLegionToolkit-Team/LibreHardwareMonitor/blob/master/LICENSE) [![Nuget](https://img.shields.io/nuget/v/LLT.LibreHardwareMonitorLib)](https://www.nuget.org/packages/LLT.LibreHardwareMonitorLib/) [![Nuget (with prereleases)](https://img.shields.io/nuget/vpre/LLT.LibreHardwareMonitorLib?label=nuget-pre)](https://www.nuget.org/packages/LLT.LibreHardwareMonitorLib/) [![Nuget](https://img.shields.io/nuget/dt/LLT.LibreHardwareMonitorLib?label=nuget-downloads)](https://www.nuget.org/packages/LLT.LibreHardwareMonitorLib/)
 
 Libre Hardware Monitor is free software that can monitor the temperature sensors, fan speeds, voltages, load and clock speeds of your computer. 
 
 ## What's included?
 | Name| Build Status |
 | --- | --- |
-| **LibreHardwareMonitorLib** <br /> Library that allows you to use all features in your own application | [![Build status](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/actions/workflows/master.yml/badge.svg)](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/actions) |
-| **LibreHardwareMonitor.Windows.Forms** <br /> Windows Forms based application that presents all data in a graphical interface | [![Build status](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/actions/workflows/master.yml/badge.svg)](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/actions) |
-| **LibreHardwareMonitor.Avalonia** <br /> Avalonia based application that presents all data in a graphical interface <br/> _In development, not recommended yet_ | [![Build status](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/actions/workflows/master.yml/badge.svg)](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/actions) |
+| **LibreHardwareMonitorLib** <br /> Library that allows you to use all features in your own application | [![Build status](https://github.com/LenovoLegionToolkit-Team/LibreHardwareMonitor/actions/workflows/master.yml/badge.svg)](https://github.com/LenovoLegionToolkit-Team/LibreHardwareMonitor/actions) |
+| **LibreHardwareMonitor.Windows.Forms** <br /> Windows Forms based application that presents all data in a graphical interface | [![Build status](https://github.com/LenovoLegionToolkit-Team/LibreHardwareMonitor/actions/workflows/master.yml/badge.svg)](https://github.com/LenovoLegionToolkit-Team/LibreHardwareMonitor/actions) |
+| **LibreHardwareMonitor.Avalonia** <br /> Avalonia based application that presents all data in a graphical interface <br/> _In development, not recommended yet_ | [![Build status](https://github.com/LenovoLegionToolkit-Team/LibreHardwareMonitor/actions/workflows/master.yml/badge.svg)](https://github.com/LenovoLegionToolkit-Team/LibreHardwareMonitor/actions) |
 
 ## What can it do?
 You can read information from devices such as:
@@ -23,14 +23,14 @@ You can read information from devices such as:
 - Network cards
 
 ## Where can I download it?
-You can download the latest release [here](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/releases).
+You can download the latest release [here](https://github.com/LenovoLegionToolkit-Team/LibreHardwareMonitor/releases).
 
 ### Nightly builds
-If you have a **GitHub** account, you can download nightly builds [here](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/actions).
+If you have a **GitHub** account, you can download nightly builds [here](https://github.com/LenovoLegionToolkit-Team/LibreHardwareMonitor/actions).
 
 Otherwise, you can download the *latest* nightly build
-[here (Windows.Forms)](https://nightly.link/LibreHardwareMonitor/LibreHardwareMonitor/workflows/master/master/LibreHardwareMonitor.Windows.Forms.zip)
-or [here (Avalonia)](https://nightly.link/LibreHardwareMonitor/LibreHardwareMonitor/workflows/master/master/LibreHardwareMonitor.Avalonia%20%28win-x64%29.zip).
+[here (Windows.Forms)](https://nightly.link/LenovoLegionToolkit-Team/LibreHardwareMonitor/workflows/master/master/LibreHardwareMonitor.Windows.Forms.zip)
+or [here (Avalonia)](https://nightly.link/LenovoLegionToolkit-Team/LibreHardwareMonitor/workflows/master/master/LibreHardwareMonitor.Avalonia%20%28win-x64%29.zip).
 
 ## How can I help improve it?
 The LibreHardwareMonitor team welcomes feedback and contributions!<br/>
@@ -48,7 +48,7 @@ You can check if it works properly on your motherboard. For many manufacturers, 
 
 ## Developer information
 **Integrate the library in own application**
-1. Add the [LibreHardwareMonitorLib](https://www.nuget.org/packages/LibreHardwareMonitorLib/) NuGet package to your application.
+1. Add the [LLT.LibreHardwareMonitorLib](https://www.nuget.org/packages/LLT.LibreHardwareMonitorLib/) NuGet package to your application.
 2. Use the sample code below.
 
 **Sample code**
