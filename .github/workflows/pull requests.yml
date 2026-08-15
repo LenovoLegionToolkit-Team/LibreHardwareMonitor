@@ -127,4 +127,4 @@ jobs:
         with:
           name: LibreHardwareMonitorLib-nupkg
           path: |
-            bin/Release/LibreHardwareMonitorLib.*.nupkg
+            bin/Release/LLT.LibreHardwareMonitorLib.*.nupkg
