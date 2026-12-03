@@ -8,10 +8,16 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using LibreHardwareMonitor.Interop;
+using Windows.Win32;
+using Windows.Win32.Devices.DeviceAndDriverInstallation;
+using Windows.Win32.Devices.Properties;
+using Windows.Win32.Foundation;
+using Windows.Win32.System.Power;
 
 namespace LibreHardwareMonitor.Hardware.Gpu;
 
@@ -19,17 +25,20 @@ internal class NvidiaGroup : IGroup, IHardwareChanged
 {
     private readonly Dictionary<NvApi.NvPhysicalGpuHandle, NvidiaGpu> _hardwareByHandle = new();
     private readonly List<Hardware> _hardware = [];
+    private IHardware[] _hardwareSnapshot = [];
     private readonly StringBuilder _report = new();
     private readonly ISettings _settings;
+    private readonly Func<bool> _shouldPausePolling;
 
     private CancellationTokenSource _cancellationTokenSource;
-    private bool _disposed;
+    private volatile bool _disposed;
     private Task _monitorTask;
     private bool _nvidiaWasAvailable;
 
-    public NvidiaGroup(ISettings settings)
+    public NvidiaGroup(ISettings settings, Func<bool> shouldPausePolling)
     {
         _settings = settings;
+        _shouldPausePolling = shouldPausePolling;
 
         _report.AppendLine("NvApi");
         _report.AppendLine();
@@ -51,7 +60,7 @@ internal class NvidiaGroup : IGroup, IHardwareChanged
 
     public IReadOnlyList<IHardware> Hardware
     {
-        get { return _hardware; }
+        get { return Volatile.Read(ref _hardwareSnapshot); }
     }
 
     public string GetReport() => _report.ToString();
@@ -79,6 +88,7 @@ internal class NvidiaGroup : IGroup, IHardwareChanged
 
         _hardware.Clear();
         _hardwareByHandle.Clear();
+        Volatile.Write(ref _hardwareSnapshot, []);
 
         foreach (Hardware gpu in hardwareToClose)
             gpu.Close();
@@ -124,9 +134,14 @@ internal class NvidiaGroup : IGroup, IHardwareChanged
             return;
         }
 
-        bool isAvailable = TryEnumerateGpus(out NvApi.NvPhysicalGpuHandle[] handles, out int count);
+        KernelPowerState powerState = GetKernelPowerState();
+        if (powerState == KernelPowerState.LowPowerOrUnknown
+            || (powerState == KernelPowerState.Active && _shouldPausePolling()))
+        {
+            return;
+        }
 
-        if (!isAvailable)
+        if (powerState == KernelPowerState.NotPresent || !TryEnumerateGpus(out NvApi.NvPhysicalGpuHandle[] handles, out int count))
         {
             if (_nvidiaWasAvailable)
             {
@@ -161,6 +176,7 @@ internal class NvidiaGroup : IGroup, IHardwareChanged
 
         HashSet<NvApi.NvPhysicalGpuHandle> currentSet = [.. handles.Take(count)];
         List<Hardware> removed = [];
+        List<Hardware> added = [];
 
         foreach (KeyValuePair<NvApi.NvPhysicalGpuHandle, NvidiaGpu> pair in _hardwareByHandle.ToList())
         {
@@ -181,11 +197,20 @@ internal class NvidiaGroup : IGroup, IHardwareChanged
 
             displayHandles.TryGetValue(handle, out NvApi.NvDisplayHandle displayHandle);
 
-            NvidiaGpu gpu = new(i, handle, displayHandle, _settings);
+            NvidiaGpu gpu = new(i, handle, displayHandle, _settings, _shouldPausePolling);
             _hardwareByHandle.Add(handle, gpu);
             _hardware.Add(gpu);
+            added.Add(gpu);
+        }
 
-            if (raiseEvents)
+        if (added.Count != 0 || removed.Count != 0)
+        {
+            Volatile.Write(ref _hardwareSnapshot, _hardware.ToArray());
+        }
+
+        if (raiseEvents)
+        {
+            foreach (Hardware gpu in added)
                 HardwareAdded?.Invoke(gpu);
         }
 
@@ -207,6 +232,7 @@ internal class NvidiaGroup : IGroup, IHardwareChanged
 
         _hardware.Clear();
         _hardwareByHandle.Clear();
+        Volatile.Write(ref _hardwareSnapshot, []);
 
         foreach (Hardware gpu in removed)
         {
@@ -216,6 +242,58 @@ internal class NvidiaGroup : IGroup, IHardwareChanged
             }
 
             gpu.Close();
+        }
+    }
+
+    private enum KernelPowerState
+    {
+        NotPresent,
+        Active,
+        LowPowerOrUnknown
+    }
+
+    private static unsafe KernelPowerState GetKernelPowerState()
+    {
+        using var devices = PInvoke.SetupDiGetClassDevs(PInvoke.GUID_DEVCLASS_DISPLAY, null, HWND.Null, SETUP_DI_GET_CLASS_DEVS_FLAGS.DIGCF_PRESENT);
+        if (devices.IsInvalid)
+            return KernelPowerState.LowPowerOrUnknown;
+
+        var result = KernelPowerState.NotPresent;
+        for (uint index = 0; ; index++)
+        {
+            SP_DEVINFO_DATA device = new() { cbSize = (uint)sizeof(SP_DEVINFO_DATA) };
+            if (!PInvoke.SetupDiEnumDeviceInfo(devices, index, ref device))
+                return Marshal.GetLastWin32Error() == (int)WIN32_ERROR.ERROR_NO_MORE_ITEMS ? result : KernelPowerState.LowPowerOrUnknown;
+
+            PInvoke.SetupDiGetDeviceProperty(devices, device, PInvoke.DEVPKEY_Device_InstanceId, out _, null, out uint size, 0);
+            if (size == 0)
+                return KernelPowerState.LowPowerOrUnknown;
+
+            byte[] instanceId = new byte[size];
+            if (!PInvoke.SetupDiGetDeviceProperty(devices, device, PInvoke.DEVPKEY_Device_InstanceId, out var type, instanceId, out _, 0)
+                || type != DEVPROPTYPE.DEVPROP_TYPE_STRING)
+                return KernelPowerState.LowPowerOrUnknown;
+
+            if (!Encoding.Unicode.GetString(instanceId).StartsWith(@"PCI\VEN_10DE&", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            if (PInvoke.CM_Get_DevNode_Status(out var status, out _, device.DevInst, 0) != CONFIGRET.CR_SUCCESS)
+                return KernelPowerState.LowPowerOrUnknown;
+
+            if ((status & CM_DEVNODE_STATUS_FLAGS.DN_HAS_PROBLEM) != 0)
+                continue;
+
+            CM_POWER_DATA powerData = default;
+            uint powerSize = (uint)sizeof(CM_POWER_DATA);
+            fixed (DEVPROPKEY* powerKey = &PInvoke.DEVPKEY_Device_PowerData)
+            {
+                if (PInvoke.CM_Get_DevNode_Property(device.DevInst, powerKey, &type, (byte*)&powerData, &powerSize, 0) != CONFIGRET.CR_SUCCESS
+                    || type != DEVPROPTYPE.DEVPROP_TYPE_BINARY || powerSize != sizeof(CM_POWER_DATA)
+                    || powerData.PD_MostRecentPowerState != DEVICE_POWER_STATE.PowerDeviceD0)
+                    return KernelPowerState.LowPowerOrUnknown;
+            }
+
+            result = KernelPowerState.Active;
         }
     }
 

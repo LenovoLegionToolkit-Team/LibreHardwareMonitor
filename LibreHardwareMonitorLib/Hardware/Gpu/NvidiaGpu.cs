@@ -18,6 +18,7 @@ namespace LibreHardwareMonitor.Hardware.Gpu;
 internal sealed class NvidiaGpu : GenericGpu
 {
     private readonly int _adapterIndex;
+    private readonly Func<bool> _shouldPausePolling;
     private readonly bool _busIdKnown;
     private readonly uint _busId;
     private readonly Sensor[] _clocks;
@@ -119,12 +120,13 @@ internal sealed class NvidiaGpu : GenericGpu
         return pciInfo is { } pci && pci.bus == _busId ? nvmlDevice : null;
     }
 
-    public NvidiaGpu(int adapterIndex, NvApi.NvPhysicalGpuHandle handle, NvApi.NvDisplayHandle? displayHandle, ISettings settings)
+    public NvidiaGpu(int adapterIndex, NvApi.NvPhysicalGpuHandle handle, NvApi.NvDisplayHandle? displayHandle, ISettings settings, Func<bool> shouldPausePolling)
         : base(GetName(handle),
                new Identifier("gpu-nvidia", adapterIndex.ToString(CultureInfo.InvariantCulture)),
                settings)
     {
         _adapterIndex = adapterIndex;
+        _shouldPausePolling = shouldPausePolling;
         _handle = handle;
         _displayHandle = displayHandle;
 
@@ -639,6 +641,12 @@ internal sealed class NvidiaGpu : GenericGpu
 
     public override void Update()
     {
+        if (_shouldPausePolling())
+        {
+            _powerUsage.Value = null;
+            return;
+        }
+
         try
         {
             if (_d3dDeviceId != null && D3DDisplayDevice.GetDeviceInfoByIdentifier(_d3dDeviceId, out D3DDisplayDevice.D3DDeviceInfo deviceInfo))
@@ -928,6 +936,7 @@ internal sealed class NvidiaGpu : GenericGpu
         }
         catch (Exception e)
         {
+            _powerUsage.Value = null;
             Debug.WriteLine($"{nameof(NvidiaGpu)} {nameof(Update)} failed for '{Name}' ({Identifier}): {e}");
         }
     }

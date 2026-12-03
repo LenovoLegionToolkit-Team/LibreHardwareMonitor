@@ -38,6 +38,7 @@ public class Computer : IComputer
     private readonly List<IGroup> _groups = new();
     private readonly object _lock = new();
     private readonly ISettings _settings;
+    private volatile Func<bool> _shouldPauseNvidiaPolling;
 
     private bool _batteryEnabled;
     private bool _controllerEnabled;
@@ -168,6 +169,17 @@ public class Computer : IComputer
         }
     }
 
+    /// <summary>
+    /// Optional callback for pausing NVIDIA driver queries during background discovery and sensor updates.
+    /// </summary>
+    public Func<bool> ShouldPauseNvidiaPolling
+    {
+        get => _shouldPauseNvidiaPolling;
+        set => _shouldPauseNvidiaPolling = value;
+    }
+
+    private bool IsNvidiaPollingPaused() => _shouldPauseNvidiaPolling?.Invoke() == true;
+
     /// <inheritdoc />
     public bool IsGpuEnabled
     {
@@ -179,7 +191,7 @@ public class Computer : IComputer
                 if (value)
                 {
                     Add(new AmdGpuGroup(_settings));
-                    Add(new NvidiaGroup(_settings));
+                    Add(new NvidiaGroup(_settings, IsNvidiaPollingPaused));
 
                     if (_cpuEnabled)
                         Add(new IntelGpuGroup(GetIntelCpus(), _settings));
@@ -536,7 +548,7 @@ public class Computer : IComputer
         if (_gpuEnabled)
         {
             Add(new AmdGpuGroup(_settings));
-            Add(new NvidiaGroup(_settings));
+            Add(new NvidiaGroup(_settings, IsNvidiaPollingPaused));
 
             if (_cpuEnabled)
                 Add(new IntelGpuGroup(GetIntelCpus(), _settings));
