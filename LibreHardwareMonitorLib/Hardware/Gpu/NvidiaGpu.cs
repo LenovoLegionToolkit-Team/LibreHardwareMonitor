@@ -18,7 +18,7 @@ namespace LibreHardwareMonitor.Hardware.Gpu;
 internal sealed class NvidiaGpu : GenericGpu
 {
     private readonly int _adapterIndex;
-    private readonly Func<bool> _shouldPausePolling;
+    private readonly Func<string, bool> _shouldPausePolling;
     private readonly bool _busIdKnown;
     private readonly uint _busId;
     private readonly Sensor[] _clocks;
@@ -120,7 +120,7 @@ internal sealed class NvidiaGpu : GenericGpu
         return pciInfo is { } pci && pci.bus == _busId ? nvmlDevice : null;
     }
 
-    public NvidiaGpu(int adapterIndex, NvApi.NvPhysicalGpuHandle handle, NvApi.NvDisplayHandle? displayHandle, ISettings settings, Func<bool> shouldPausePolling)
+    public NvidiaGpu(int adapterIndex, NvApi.NvPhysicalGpuHandle handle, NvApi.NvDisplayHandle? displayHandle, ISettings settings, Func<string, bool> shouldPausePolling)
         : base(GetName(handle),
                new Identifier("gpu-nvidia", adapterIndex.ToString(CultureInfo.InvariantCulture)),
                settings)
@@ -641,7 +641,7 @@ internal sealed class NvidiaGpu : GenericGpu
 
     public override void Update()
     {
-        if (_shouldPausePolling())
+        if (_shouldPausePolling(DeviceId))
         {
             _powerUsage.Value = null;
             return;

@@ -57,6 +57,42 @@ internal static class D3DDisplayDevice
         return deviceIdentifier.Replace('#', '\\');
     }
 
+    internal static unsafe bool TryGetAdapterPerformance(string path, out D3DKMT_ADAPTER_PERFDATA data)
+    {
+        data = default;
+        OpenAdapterFromDeviceName(out NTSTATUS status, path, out var adapter);
+        if (status != NTSTATUS.STATUS_SUCCESS)
+            return false;
+
+        try
+        {
+            D3DKMT_PHYSICAL_ADAPTER_COUNT count = default;
+            var query = new D3DKMT_QUERYADAPTERINFO
+            {
+                hAdapter = adapter.hAdapter,
+                Type = KMTQUERYADAPTERINFOTYPE.KMTQAITYPE_PHYSICALADAPTERCOUNT,
+                pPrivateDriverData = &count,
+                PrivateDriverDataSize = (uint)sizeof(D3DKMT_PHYSICAL_ADAPTER_COUNT)
+            };
+            if (Windows.Wdk.PInvoke.D3DKMTQueryAdapterInfo(ref query) != NTSTATUS.STATUS_SUCCESS || count.Count != 1)
+                return false;
+
+            D3DKMT_ADAPTER_PERFDATA performance = default;
+            query.Type = KMTQUERYADAPTERINFOTYPE.KMTQAITYPE_ADAPTERPERFDATA;
+            query.pPrivateDriverData = &performance;
+            query.PrivateDriverDataSize = (uint)sizeof(D3DKMT_ADAPTER_PERFDATA);
+            if (Windows.Wdk.PInvoke.D3DKMTQueryAdapterInfo(ref query) != NTSTATUS.STATUS_SUCCESS)
+                return false;
+
+            data = performance;
+            return true;
+        }
+        finally
+        {
+            CloseAdapter(out _, adapter);
+        }
+    }
+
     public static bool GetDeviceInfoByIdentifier(string deviceIdentifier, out D3DDeviceInfo deviceInfo)
     {
         deviceInfo = new D3DDeviceInfo();
