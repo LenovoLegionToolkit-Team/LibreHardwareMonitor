@@ -40,6 +40,7 @@ public class Computer : IComputer
     private readonly List<IGroup> _groups = new();
     private readonly object _lock = new();
     private readonly ISettings _settings;
+    private volatile Func<bool> _shouldPauseNvidiaPolling;
     private readonly HardwareCategory[] _categories;
     private readonly HardwareCategory _battery = new(HardwareCategoryKind.Battery);
     private readonly HardwareCategory _controller = new(HardwareCategoryKind.Controller);
@@ -116,6 +117,14 @@ public class Computer : IComputer
         get => _cpu.Enabled;
         set => SetGroupEnabled(_cpu, value);
     }
+
+    public Func<bool> ShouldPauseNvidiaPolling
+    {
+        get => _shouldPauseNvidiaPolling;
+        set => _shouldPauseNvidiaPolling = value;
+    }
+
+    private bool IsNvidiaPollingPaused() => _shouldPauseNvidiaPolling?.Invoke() == true;
 
     /// <inheritdoc />
     public bool IsGpuEnabled
@@ -516,7 +525,7 @@ public class Computer : IComputer
                 break;
             case HardwareCategoryKind.Gpu:
                 yield return new AmdGpuGroup(_settings);
-                yield return new NvidiaGroup(_settings);
+                yield return new NvidiaGroup(_settings, IsNvidiaPollingPaused);
 
                 if (_cpu.Enabled)
                     yield return CreateIntelGpuGroup();
