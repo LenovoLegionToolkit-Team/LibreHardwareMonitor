@@ -6,7 +6,6 @@ namespace LibreHardwareMonitor.KernelDriver.PawnIo;
 internal sealed class HardwareDriver : IHardwareDriver
 {
     private readonly object _memorySyncRoot = new();
-    private IMemoryHardwareAccess _memory;
     private PawnIoMemoryModuleSet _memoryModules;
 
     public string Name => "PawnIO";
@@ -57,16 +56,8 @@ internal sealed class HardwareDriver : IHardwareDriver
     {
         lock (_memorySyncRoot)
         {
-            if (_memory != null)
-            {
-                return _memory;
-            }
-
-            _memoryModules = new PawnIoMemoryModuleSet();
-
-            _memory = new PawnIoMemoryHardware(new PawnIoMemorySMBusTransport(_memoryModules.Modules));
-
-            return _memory;
+            _memoryModules ??= new PawnIoMemoryModuleSet();
+            return new PawnIoMemoryHardware(new PawnIoMemorySMBusTransport(_memoryModules));
         }
     }
 
@@ -74,7 +65,6 @@ internal sealed class HardwareDriver : IHardwareDriver
     {
         lock (_memorySyncRoot)
         {
-            _memory = null;
             _memoryModules?.Dispose();
             _memoryModules = null;
         }

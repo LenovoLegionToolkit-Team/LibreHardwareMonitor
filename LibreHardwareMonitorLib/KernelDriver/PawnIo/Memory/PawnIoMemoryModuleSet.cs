@@ -26,6 +26,8 @@ internal sealed class PawnIoMemoryModuleSet : IDisposable
 
     public IReadOnlyList<PawnIoMemoryModule> Modules => _modules;
 
+    public volatile bool AuxProbeTimedOut;
+
     public void Dispose()
     {
         foreach (PawnIoMemoryModule module in _modules)

@@ -9,9 +9,11 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Text;
 using BlackSharp.Hardware.Abstractions.Events;
+using BlackSharp.Hardware.Memory.Access;
 using BlackSharp.Hardware.Memory.Hardware;
 using BlackSharp.Hardware.Memory.Provider;
 using LibreHardwareMonitor.KernelDriver;
+using PawnIoMemorySMBusTransport = LibreHardwareMonitor.KernelDriver.PawnIo.PawnIoMemorySMBusTransport;
 
 namespace LibreHardwareMonitor.Hardware.Memory;
 
@@ -19,6 +21,7 @@ internal class MemoryGroup : IGroup, IHardwareChanged
 {
     private readonly object _lock = new();
     private readonly Dictionary<string, DimmMemory> _dimms = new(StringComparer.OrdinalIgnoreCase);
+    private readonly IMemoryHardwareAccess _access;
     private readonly MemoryHardwareProvider _provider;
     private readonly ISettings _settings;
     private volatile List<Hardware> _hardware;
@@ -33,13 +36,13 @@ internal class MemoryGroup : IGroup, IHardwareChanged
 
         try
         {
-            var access = HardwareDriver.Instance.CreateMemory();
-            if (access?.SMBus == null)
+            _access = HardwareDriver.Instance.CreateMemory();
+            if (_access?.SMBus == null)
             {
                 return;
             }
 
-            _provider = new MemoryHardwareProvider(access);
+            _provider = new MemoryHardwareProvider(_access);
             _provider.HardwareChanged += OnHardwareChanged;
         }
         catch (Exception ex)
@@ -120,7 +123,16 @@ internal class MemoryGroup : IGroup, IHardwareChanged
                     return;
                 }
 
-                var modules = _provider.DiscoverMemoryHardware();
+                IReadOnlyList<MemoryHardware> modules;
+                try
+                {
+                    modules = _provider.DiscoverMemoryHardware();
+                }
+                finally
+                {
+                    if (_access?.SMBus is PawnIoMemorySMBusTransport transport)
+                        transport.EndDiscovery();
+                }
                 _lastException = null;
 
                 foreach (MemoryHardware module in modules)

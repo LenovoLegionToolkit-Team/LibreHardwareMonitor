@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Text;
 using BlackSharp.Driver.Models;
 using BlackSharp.Driver.Synchronization;
@@ -22,17 +23,37 @@ internal sealed class PawnIoMemorySMBusTransport : IMemorySMBusTransport
     private const int BlockDataProtocol = 5;
     private const int I2CBlockDataProtocol = 8;
     private const int MaximumBlockLength = 32;
+    private const int AuxScanBudgetMs = 500;
+    private const int MaxConsecutiveAuxTimeouts = 2;
 
     private readonly IReadOnlyList<PawnIoController> _controllers;
     private readonly IReadOnlyList<MemorySMBusController> _controllerDescriptions;
+    private readonly PawnIoMemoryModuleSet _modules;
+    private readonly Stopwatch _auxScan = new();
+    private int _auxTimeouts;
+    private int _respondedAuxAddresses;
+    private bool _auxTimedOut;
+    private bool _discovering = true;
 
-    public PawnIoMemorySMBusTransport(IReadOnlyList<PawnIoMemoryModule> modules)
+    internal void EndDiscovery()
     {
+        _discovering = false;
+        _auxScan.Stop();
+        if (_auxTimedOut && _respondedAuxAddresses == 0)
+            _modules.AuxProbeTimedOut = true;
+    }
+
+    public PawnIoMemorySMBusTransport(PawnIoMemoryModuleSet modules)
+    {
+        _modules = modules;
         var controllers = new List<PawnIoController>();
         var descriptions = new List<MemorySMBusController>();
 
-        foreach (var module in modules ?? [])
+        foreach (var module in modules.Modules)
         {
+            if (module.Piix4Port == 1 && modules.AuxProbeTimedOut)
+                continue;
+
             if (!TryIdentify(module, out string name, out ushort baseAddress, out ushort vendorId, out ushort deviceId))
             {
                 continue;
@@ -138,7 +159,7 @@ internal sealed class PawnIoMemorySMBusTransport : IMemorySMBusTransport
         }
 
         var output = new long[5];
-        if (!Execute(controller.Module.Device, "ioctl_smbus_xfer", input, output, out error))
+        if (!Transfer(controller.Module, input, output, out error))
         {
             return false;
         }
@@ -267,7 +288,48 @@ internal sealed class PawnIoMemorySMBusTransport : IMemorySMBusTransport
         }
 
         var output = new long[5];
-        return Execute(controller.Module.Device, "ioctl_smbus_xfer", input, output, out error);
+        return Transfer(controller.Module, input, output, out error);
+    }
+
+    private bool Transfer(PawnIoMemoryModule module, long[] input, long[] output, out MemoryAccessError error)
+    {
+        if (!_discovering || module.Kind != PawnIoMemoryModuleKind.AmdPiix4)
+            return Execute(module.Device, "ioctl_smbus_xfer", input, output, out error);
+
+        return module.Piix4Port == 1
+            ? TransferAux(module, input, output, out error)
+            : Execute(module.Device, "ioctl_smbus_xfer", input, output, out error);
+    }
+
+    private bool TransferAux(PawnIoMemoryModule module, long[] input, long[] output, out MemoryAccessError error)
+    {
+        long address = input[0];
+        int addressMask = address is >= 0x50 and <= 0x57 ? 1 << (int)(address - 0x50) : 0;
+        if ((_respondedAuxAddresses & addressMask) != 0)
+            return Execute(module.Device, "ioctl_smbus_xfer", input, output, out error);
+
+        if (_auxTimedOut || _modules.AuxProbeTimedOut || _auxScan.ElapsedMilliseconds >= AuxScanBudgetMs)
+        {
+            _auxTimedOut = true;
+            error = new MemoryAccessError(MemoryAccessErrorKind.Timeout);
+            return false;
+        }
+
+        _auxScan.Start();
+        bool success = Execute(module.Device, "ioctl_smbus_xfer", input, output, out error);
+        if (success)
+        {
+            _respondedAuxAddresses |= addressMask;
+            _auxTimeouts = 0;
+            _auxScan.Reset();
+            return true;
+        }
+
+        _auxTimeouts = error.Kind == MemoryAccessErrorKind.Timeout ? _auxTimeouts + 1 : 0;
+        if (_auxTimeouts >= MaxConsecutiveAuxTimeouts || _auxScan.ElapsedMilliseconds >= AuxScanBudgetMs)
+            _auxTimedOut = true;
+
+        return false;
     }
 
     private static ushort GetMaximumTransferLength(PawnIoMemoryModuleKind kind)
