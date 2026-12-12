@@ -12,6 +12,15 @@ namespace LibreHardwareMonitor.KernelDriver.PawnIo;
 internal sealed class PawnIoMemoryModuleSet : IDisposable
 {
     private readonly List<PawnIoMemoryModule> _modules = new();
+    private readonly object _auxFallbackLock = new();
+    private readonly bool _canFallbackAux;
+    private PawnIoMemoryModuleSet _fallbackAux;
+    private bool _auxFallbackExhausted;
+
+    private PawnIoMemoryModuleSet(Assembly assembly)
+    {
+        TryLoad(assembly, PawnIoMemoryModuleKind.AmdPiix4, "SmbusPIIX4.bin", 1);
+    }
 
     public PawnIoMemoryModuleSet()
     {
@@ -19,7 +28,7 @@ internal sealed class PawnIoMemoryModuleSet : IDisposable
 
         TryLoad(assembly, PawnIoMemoryModuleKind.IntelI801, "SmbusI801.bin");
         TryLoad(assembly, PawnIoMemoryModuleKind.AmdPiix4, "SmbusPIIX4.bin", 0);
-        TryLoad(assembly, PawnIoMemoryModuleKind.AmdPiix4, "SmbusPIIX4.bin", 1);
+        _canFallbackAux = true;
         TryLoad(assembly, PawnIoMemoryModuleKind.NuvotonNct679x, "SmbusNCT6793.bin");
         TryLoad(assembly, PawnIoMemoryModuleKind.IntelSkylakeImc, "SmbusIntelSkylakeIMC.bin");
     }
@@ -28,8 +37,34 @@ internal sealed class PawnIoMemoryModuleSet : IDisposable
 
     public volatile bool AuxProbeTimedOut;
 
+    public PawnIoMemoryModuleSet GetOrCreateFallbackAux()
+    {
+        lock (_auxFallbackLock)
+        {
+            if (!_canFallbackAux || _auxFallbackExhausted)
+                return null;
+
+            return _fallbackAux ??= new PawnIoMemoryModuleSet(typeof(PawnIoMemoryModuleSet).Assembly);
+        }
+    }
+
+    public void DiscardFallbackAux()
+    {
+        PawnIoMemoryModuleSet fallback;
+        lock (_auxFallbackLock)
+        {
+            _auxFallbackExhausted = true;
+            fallback = _fallbackAux;
+            _fallbackAux = null;
+        }
+
+        fallback?.Dispose();
+    }
+
     public void Dispose()
     {
+        DiscardFallbackAux();
+
         foreach (PawnIoMemoryModule module in _modules)
         {
             module.Dispose();

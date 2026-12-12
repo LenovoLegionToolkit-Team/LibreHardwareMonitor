@@ -33,7 +33,29 @@ internal sealed class PawnIoMemorySMBusTransport : IMemorySMBusTransport
     private int _auxTimeouts;
     private int _respondedAuxAddresses;
     private bool _auxTimedOut;
+    private int _missingPrimaryAddresses;
+    private bool _primaryResponded;
     private bool _discovering = true;
+
+    internal IMemoryHardwareAccess TryCreateAuxFallback()
+    {
+        if (_primaryResponded || _missingPrimaryAddresses != 0xFF)
+            return null;
+
+        var aux = _modules.GetOrCreateFallbackAux();
+        if (aux == null)
+            return null;
+
+        if (aux.AuxProbeTimedOut || aux.Modules.Count == 0)
+        {
+            _modules.DiscardFallbackAux();
+            return null;
+        }
+
+        return new PawnIoMemoryHardware(new PawnIoMemorySMBusTransport(aux));
+    }
+
+    internal void DiscardAuxFallback() => _modules.DiscardFallbackAux();
 
     internal void EndDiscovery()
     {
@@ -296,9 +318,25 @@ internal sealed class PawnIoMemorySMBusTransport : IMemorySMBusTransport
         if (!_discovering || module.Kind != PawnIoMemoryModuleKind.AmdPiix4)
             return Execute(module.Device, "ioctl_smbus_xfer", input, output, out error);
 
-        return module.Piix4Port == 1
-            ? TransferAux(module, input, output, out error)
-            : Execute(module.Device, "ioctl_smbus_xfer", input, output, out error);
+        if (module.Piix4Port == 1)
+            return TransferAux(module, input, output, out error);
+
+        if (_primaryResponded)
+            return Execute(module.Device, "ioctl_smbus_xfer", input, output, out error);
+
+        bool result = Execute(module.Device, "ioctl_smbus_xfer", input, output, out error);
+        long address = input[0];
+        if (result)
+        {
+            _primaryResponded = true;
+        }
+        else if (error.Kind == MemoryAccessErrorKind.DeviceMissing)
+        {
+            if (address is >= 0x50 and <= 0x57 && input[1] == ReadDirection)
+                _missingPrimaryAddresses |= 1 << (int)(address - 0x50);
+        }
+
+        return result;
     }
 
     private bool TransferAux(PawnIoMemoryModule module, long[] input, long[] output, out MemoryAccessError error)

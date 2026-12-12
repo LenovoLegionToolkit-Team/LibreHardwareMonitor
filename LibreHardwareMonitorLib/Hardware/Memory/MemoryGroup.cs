@@ -22,7 +22,7 @@ internal class MemoryGroup : IGroup, IHardwareChanged
     private readonly object _lock = new();
     private readonly Dictionary<string, DimmMemory> _dimms = new(StringComparer.OrdinalIgnoreCase);
     private readonly IMemoryHardwareAccess _access;
-    private readonly MemoryHardwareProvider _provider;
+    private MemoryHardwareProvider _provider;
     private readonly ISettings _settings;
     private volatile List<Hardware> _hardware;
     private Exception _lastException;
@@ -123,15 +123,30 @@ internal class MemoryGroup : IGroup, IHardwareChanged
                     return;
                 }
 
-                IReadOnlyList<MemoryHardware> modules;
-                try
+                var modules = DiscoverModules(_provider, _access);
+                if (modules.Count == 0 && _access.SMBus is PawnIoMemorySMBusTransport primary && primary.TryCreateAuxFallback() is { } aux)
                 {
-                    modules = _provider.DiscoverMemoryHardware();
-                }
-                finally
-                {
-                    if (_access?.SMBus is PawnIoMemorySMBusTransport transport)
-                        transport.EndDiscovery();
+                    var auxProvider = new MemoryHardwareProvider(aux);
+                    try
+                    {
+                        var auxModules = DiscoverModules(auxProvider, aux);
+                        if (auxModules.Count > 0)
+                        {
+                            _provider.HardwareChanged -= OnHardwareChanged;
+                            _provider = auxProvider;
+                            _provider.HardwareChanged += OnHardwareChanged;
+                            modules = auxModules;
+                        }
+                        else
+                        {
+                            primary.DiscardAuxFallback();
+                        }
+                    }
+                    catch
+                    {
+                        primary.DiscardAuxFallback();
+                        throw;
+                    }
                 }
                 _lastException = null;
 
@@ -145,6 +160,19 @@ internal class MemoryGroup : IGroup, IHardwareChanged
         {
             _lastException = ex;
             Debug.Assert(false, "Exception while detecting RAM: " + ex.Message);
+        }
+    }
+
+    private static IReadOnlyList<MemoryHardware> DiscoverModules(MemoryHardwareProvider provider, IMemoryHardwareAccess access)
+    {
+        try
+        {
+            return provider.DiscoverMemoryHardware();
+        }
+        finally
+        {
+            if (access?.SMBus is PawnIoMemorySMBusTransport transport)
+                transport.EndDiscovery();
         }
     }
 
