@@ -35,11 +35,13 @@ internal sealed class PawnIoMemorySMBusTransport : IMemorySMBusTransport
     private bool _auxTimedOut;
     private int _missingPrimaryAddresses;
     private bool _primaryResponded;
+    private long? _failedPrimaryAddress;
+    private MemoryAccessError? _primaryBusFailure;
     private bool _discovering = true;
 
     internal IMemoryHardwareAccess TryCreateAuxFallback()
     {
-        if (_primaryResponded || _missingPrimaryAddresses != 0xFF)
+        if (_primaryResponded || _primaryBusFailure.HasValue || _missingPrimaryAddresses != 0xFF)
             return null;
 
         var aux = _modules.GetOrCreateFallbackAux();
@@ -324,6 +326,12 @@ internal sealed class PawnIoMemorySMBusTransport : IMemorySMBusTransport
         if (_primaryResponded)
             return Execute(module.Device, "ioctl_smbus_xfer", input, output, out error);
 
+        if (_primaryBusFailure is { } failure)
+        {
+            error = failure;
+            return false;
+        }
+
         bool result = Execute(module.Device, "ioctl_smbus_xfer", input, output, out error);
         long address = input[0];
         if (result)
@@ -332,8 +340,17 @@ internal sealed class PawnIoMemorySMBusTransport : IMemorySMBusTransport
         }
         else if (error.Kind == MemoryAccessErrorKind.DeviceMissing)
         {
+            _failedPrimaryAddress = null;
             if (address is >= 0x50 and <= 0x57 && input[1] == ReadDirection)
                 _missingPrimaryAddresses |= 1 << (int)(address - 0x50);
+        }
+        else if (_failedPrimaryAddress.HasValue && _failedPrimaryAddress != address)
+        {
+            _primaryBusFailure = error;
+        }
+        else
+        {
+            _failedPrimaryAddress = address;
         }
 
         return result;
