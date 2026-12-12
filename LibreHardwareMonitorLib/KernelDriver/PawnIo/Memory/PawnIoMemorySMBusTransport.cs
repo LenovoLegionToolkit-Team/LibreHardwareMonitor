@@ -334,6 +334,9 @@ internal sealed class PawnIoMemorySMBusTransport : IMemorySMBusTransport
         vendorId = (ushort)output[2];
         deviceId = (ushort)(output[2] >> 16);
 
+        if (module.Kind == PawnIoMemoryModuleKind.AmdPiix4)
+            return baseAddress == (module.Piix4Port == 1 ? 0x0B20 : 0x0B00);
+
         return true;
     }
 
