@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFrameworks>net472;netstandard2.0;net10.0;net11.0</TargetFrameworks>
+    <TargetFrameworks>net472;netstandard2.0;net9.0;net10.0;net11.0</TargetFrameworks>
     <Platforms>x64;x86;ARM64</Platforms>
     <RuntimeIdentifiers>win-x64;win-x86;win-arm64;linux-x64;linux-arm64</RuntimeIdentifiers>
     <AssemblyName>LibreHardwareMonitorLib</AssemblyName>
@@ -9,6 +9,8 @@
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
     <PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
     <PackageId>LLT.LibreHardwareMonitorLib</PackageId>
+    <SystemPackageVersion>11.0.0</SystemPackageVersion>
+    <SystemPackageVersion Condition="'$(TargetFramework)' == 'net9.0'">10.0.13</SystemPackageVersion>
     <Description>Monitor the temperature sensors, fan speeds, voltages, load and clock speeds of your computer.</Description>
     <PackageLicense>https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/master/Licenses/LICENSE</PackageLicense>
     <PackageLicenseExpression>MPL-2.0</PackageLicenseExpression>
@@ -79,7 +81,7 @@
     <PackageReference Include="Microsoft.Win32.Registry" Version="5.0.0" />
     <PackageReference Include="Mono.Posix.NETStandard" Version="1.0.0" />
     <PackageReference Include="System.IO.FileSystem.AccessControl" Version="5.0.0" />
-    <PackageReference Include="System.IO.Ports" Version="11.0.0" />
+    <PackageReference Include="System.IO.Ports" Version="$(SystemPackageVersion)" />
   </ItemGroup>
 
   <ItemGroup>
@@ -94,9 +96,9 @@
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
-    <PackageReference Include="System.Management" Version="11.0.0" />
+    <PackageReference Include="System.Management" Version="$(SystemPackageVersion)" />
     <PackageReference Include="System.Memory" Version="4.6.3" Condition="'$(TargetFramework)' == 'net472'" />
-    <PackageReference Include="System.Threading.AccessControl" Version="11.0.0" />
+    <PackageReference Include="System.Threading.AccessControl" Version="$(SystemPackageVersion)" />
   </ItemGroup>
 
   <ItemGroup>
