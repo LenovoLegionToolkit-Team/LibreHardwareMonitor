@@ -3,7 +3,7 @@ using BlackSharp.Hardware.Memory.Access;
 
 namespace LibreHardwareMonitor.KernelDriver.PawnIo;
 
-internal sealed class HardwareDriver : IHardwareDriver
+internal sealed class HardwareDriver(AmdSmbusAuxMode auxMode) : IHardwareDriver
 {
     private readonly object _memorySyncRoot = new();
     private PawnIoMemoryModuleSet _memoryModules;
@@ -56,7 +56,7 @@ internal sealed class HardwareDriver : IHardwareDriver
     {
         lock (_memorySyncRoot)
         {
-            _memoryModules ??= new PawnIoMemoryModuleSet();
+            _memoryModules ??= new PawnIoMemoryModuleSet(auxMode);
             return new PawnIoMemoryHardware(new PawnIoMemorySMBusTransport(_memoryModules));
         }
     }

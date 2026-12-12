@@ -10,6 +10,7 @@ public static class HardwareDriver
     private static int _computerSessions;
     private static Computer _switchingComputer;
     private static HardwareDriverKind _kind;
+    private static AmdSmbusAuxMode _amdSmbusAuxMode = AmdSmbusAuxMode.Auto;
 
     /// <summary>
     /// Gets or sets the driver selected for computer sessions.
@@ -33,6 +34,32 @@ public static class HardwareDriver
 
                 ThrowIfAnyComputerSession(null);
                 SetKind(value);
+            }
+        }
+    }
+
+    public static AmdSmbusAuxMode AmdSmbusAuxMode
+    {
+        get
+        {
+            lock (_syncRoot)
+                return _amdSmbusAuxMode;
+        }
+        set
+        {
+            lock (_syncRoot)
+            {
+                if (value is not (AmdSmbusAuxMode.Auto or AmdSmbusAuxMode.Disabled or AmdSmbusAuxMode.Enabled))
+                    throw new ArgumentOutOfRangeException(nameof(value));
+
+                if (_amdSmbusAuxMode == value)
+                    return;
+
+                ThrowIfAnyComputerSession(null);
+                if (_kind == HardwareDriverKind.PawnIo)
+                    DisposeDriver();
+
+                _amdSmbusAuxMode = value;
             }
         }
     }
@@ -196,7 +223,7 @@ public static class HardwareDriver
     {
         return driverKind switch
         {
-            HardwareDriverKind.PawnIo => new PawnIo.HardwareDriver(),
+            HardwareDriverKind.PawnIo => new PawnIo.HardwareDriver(_amdSmbusAuxMode),
             _ => new Hawk.HardwareDriver()
         };
     }

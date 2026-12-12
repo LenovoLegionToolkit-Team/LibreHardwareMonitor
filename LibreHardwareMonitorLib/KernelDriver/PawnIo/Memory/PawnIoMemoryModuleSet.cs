@@ -22,13 +22,15 @@ internal sealed class PawnIoMemoryModuleSet : IDisposable
         TryLoad(assembly, PawnIoMemoryModuleKind.AmdPiix4, "SmbusPIIX4.bin", 1);
     }
 
-    public PawnIoMemoryModuleSet()
+    public PawnIoMemoryModuleSet(AmdSmbusAuxMode auxMode)
     {
         var assembly = typeof(PawnIoMemoryModuleSet).Assembly;
 
         TryLoad(assembly, PawnIoMemoryModuleKind.IntelI801, "SmbusI801.bin");
         TryLoad(assembly, PawnIoMemoryModuleKind.AmdPiix4, "SmbusPIIX4.bin", 0);
-        _canFallbackAux = true;
+        if (auxMode == AmdSmbusAuxMode.Enabled)
+            TryLoad(assembly, PawnIoMemoryModuleKind.AmdPiix4, "SmbusPIIX4.bin", 1);
+        _canFallbackAux = auxMode == AmdSmbusAuxMode.Auto;
         TryLoad(assembly, PawnIoMemoryModuleKind.NuvotonNct679x, "SmbusNCT6793.bin");
         TryLoad(assembly, PawnIoMemoryModuleKind.IntelSkylakeImc, "SmbusIntelSkylakeIMC.bin");
     }
